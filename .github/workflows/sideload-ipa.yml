@@ -1,0 +1,65 @@
+name: Sideload IPA (unsigned, for Sideloadly/AltStore)
+
+# 构建一个"真机架构、无签名"的 .ipa：
+# - 用 generic/platform=iOS 做真机构建（arm64）
+# - 剥离 CODE_SIGN_ENTITLEMENTS / CODE_SIGN_IDENTITY，关闭签名
+# - 打包 Payload/iWy.app 为 ipa 并上传为 artifact
+# 用户在 Windows 上用 Sideloadly + 自己的免费 Apple ID 重新签名安装。
+# 注意：免费账号无法签 HealthKit —— Sideloadly 签名时会自动剥离该 entitlement，
+# App 内所有 HealthKit 调用会安全降级（nodata/warmup 模式），手动打卡功能可用。
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "App/**"
+      - "Packages/**"
+      - "Widgets/**"
+      - "project.yml"
+      - ".github/workflows/sideload-ipa.yml"
+
+jobs:
+  ipa:
+    name: iOS 真机 ipa（无签名）
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build unsigned device ipa
+        run: |
+          set -o pipefail
+          xcodebuild -project iwy.xcodeproj -scheme iWy \
+            -destination 'generic/platform=iOS' \
+            -configuration Release \
+            -derivedDataPath build/ddc \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            CODE_SIGNING_REQUIRED=NO \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            build 2>&1 | tail -60
+
+      - name: Strip entitlements + bundle widget (unsigned ipa)
+        run: |
+          APP="build/ddc/Build/Products/Release-iphoneos/iWy.app"
+          test -d "$APP" || { echo "app bundle missing"; ls build/ddc/Build/Products/; exit 1; }
+          # 移除签名残留（Sideloadly 会重新签名）
+          rm -rf "$APP/_CodeSignature" || true
+          /usr/libexec/PlistBuddy -c "Delete :Entitlements" "$APP/Info.plist" 2>/dev/null || true
+          mkdir -p Payload
+          cp -R "$APP" Payload/iWy.app
+          zip -r -q iwy-unsigned.ipa Payload
+          unzip -l iwy-unsigned.ipa
+
+      - name: Upload ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: iwy-unsigned-ipa
+          path: iwy-unsigned.ipa
+          retention-days: 30

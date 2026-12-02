@@ -45,6 +45,9 @@ targets:
         INFOPLIST_KEY_NSHealthUpdateUsageDescription: "iWy writes your manually logged water, breathing, sunlight and mood entries to the Health app."
         INFOPLIST_KEY_NSHealthShareUsageDescription: "iWy reads heart-rate variability, resting heart rate, sleep and respiratory rate from Health to compute your recovery and stress."
         INFOPLIST_KEY_CFBundleDisplayName: iWy
+        CODE_SIGN_ENTITLEMENTS: App/iOS/iWy.entitlements
+        # CODE_SIGN_ENTITLEMENTS points at the generated entitlements file.
+        # The no-sign CI lane strips this setting before building the unsigned ipa.
 
   iWyWatch:
     type: application
@@ -64,6 +67,7 @@ targets:
         INFOPLIST_KEY_WKCompanionAppBundleIdentifier: com.iwy.app
         INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp: YES
         INFOPLIST_KEY_CFBundleDisplayName: iWy
+        CODE_SIGN_ENTITLEMENTS: WatchApp/iWyWatch.entitlements
 
   iWyWidgets:
     type: app-extension
@@ -76,6 +80,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.iwy.app.widgets
+        CODE_SIGN_ENTITLEMENTS: Widgets/iWyWidgets.entitlements
         INFOPLIST_KEY_NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
 
@@ -90,5 +95,6 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.iwy.app.watchkitapp.widgets
+        CODE_SIGN_ENTITLEMENTS: WatchWidgets/iWyWatchWidgets.entitlements
         INFOPLIST_KEY_NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
