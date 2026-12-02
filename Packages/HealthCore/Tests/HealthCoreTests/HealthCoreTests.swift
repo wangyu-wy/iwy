@@ -5,7 +5,7 @@ import Foundation
 final class BaselineTests: XCTestCase {
 
     func testPercentileInterpolation() {
-        let values = [10, 20, 30, 40]
+        let values = [10.0, 20.0, 30.0, 40.0]
         XCTAssertEqual(BaselineCalculator.percentile(values, 50)!, 25, accuracy: 0.001)
         XCTAssertEqual(BaselineCalculator.percentile(values, 25)!, 17.5, accuracy: 0.001)
         XCTAssertEqual(BaselineCalculator.percentile(values, 75)!, 32.5, accuracy: 0.001)
@@ -17,9 +17,9 @@ final class BaselineTests: XCTestCase {
         let hrv = (1...30).map { Double($0) } // 1...30，中位 15.5
         let baseline = BaselineCalculator.build(
             hrvDaily: hrv,
-            restingHRDaily: Array(repeating: 60, count: 30),
+            restingHRDaily: Array(repeating: 60.0, count: 30),
             sleepHours: Array(repeating: 7.5, count: 30),
-            respiratoryDaily: Array(repeating: 14, count: 30)
+            respiratoryDaily: Array(repeating: 14.0, count: 30)
         )
         XCTAssertEqual(baseline.sampleCount, 30)
         XCTAssertEqual(baseline.hrvMedian, 15.5, accuracy: 0.001)
@@ -91,10 +91,10 @@ final class RecoveryScoreTests: XCTestCase {
 
     func testColdStartUnreliable() {
         let baseline = BaselineCalculator.build(
-            hrvDaily: [45, 44, 46],
-            restingHRDaily: [60, 60, 60],
+            hrvDaily: [45, 44, 46].map(Double.init),
+            restingHRDaily: [60, 60, 60].map(Double.init),
             sleepHours: [7.5, 7.5, 7.5],
-            respiratoryDaily: [14, 14, 14]
+            respiratoryDaily: [14, 14, 14].map(Double.init)
         )
         XCTAssertFalse(baseline.isReliable)
         let score = RecoveryCalculator.compute(hrvToday: 45, restingHRToday: 60, lastSleep: nil, respiratoryToday: nil, baseline: baseline)
@@ -125,7 +125,7 @@ final class StressClassifierTests: XCTestCase {
             hrvDaily: Array(repeating: 50.0, count: 30),
             restingHRDaily: Array(repeating: 60.0, count: 30),
             sleepHours: [7.5],
-            respiratoryDaily: [14]
+            respiratoryDaily: [14.0]
         )
     }
 

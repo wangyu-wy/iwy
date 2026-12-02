@@ -6,6 +6,14 @@ options:
     watchOS: "10.0"
   createIntermediateGroups: true
 
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: 1
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+
 packages:
   HealthCore:
     path: Packages/HealthCore
@@ -19,7 +27,7 @@ targets:
     type: application
     platform: iOS
     sources:
-      - App
+      - path: App/iOS
     dependencies:
       - package: HealthCore
       - package: SyncKit
@@ -30,20 +38,19 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.iwy.app
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        SWIFT_VERSION: "6.0"
-        TARGETED_DEVICE_FAMILY: "1"
-        INFOPLIST_KEY_NSHealthShareUsageDescription: "iWy 读取你的心率变异性、静息心率、睡眠等健康数据，用于计算恢复分与压力状态。所有数据仅保留在本机�?
-        INFOPLIST_KEY_NSHealthUpdateUsageDescription: "iWy 需要写入你手动打卡的饮水、呼吸、情绪记录到健康 App�?
-        INFOPLIST_KEY_UIUserInterfaceStyle: Automatic
-        GENERATE_INFOPLIST_FILE: YES
-        CODE_SIGN_STYLE: Automatic
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait"
+        INFOPLIST_KEY_NSHealthUpdateUsageDescription: "iWy writes your manually logged water, breathing, sunlight and mood entries to the Health app."
+        INFOPLIST_KEY_NSHealthShareUsageDescription: "iWy reads heart-rate variability, resting heart rate, sleep and respiratory rate from Health to compute your recovery and stress."
+        INFOPLIST_KEY_CFBundleDisplayName: iWy
 
   iWyWatch:
     type: application
     platform: watchOS
     sources:
-      - WatchApp
+      - path: WatchApp
     dependencies:
       - package: HealthCore
       - package: SyncKit
@@ -54,54 +61,34 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.iwy.app.watchkitapp
-        SWIFT_VERSION: "6.0"
-        GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_WKCompanionAppBundleIdentifier: com.iwy.app
         INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp: YES
-        CODE_SIGN_STYLE: Automatic
+        INFOPLIST_KEY_CFBundleDisplayName: iWy
 
   iWyWidgets:
     type: app-extension
     platform: iOS
     sources:
-      - Widgets
+      - path: Widgets
     dependencies:
       - package: HealthCore
       - package: DesignSystem
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.iwy.app.widgets
-        SWIFT_VERSION: "6.0"
-        GENERATE_INFOPLIST_FILE: YES
-        CODE_SIGN_STYLE: Automatic
-        INFOPLIST_KEY_NSExtension: "NSExtensionPointIdentifier: com.apple.widgetkit-extension"
+        INFOPLIST_KEY_NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
 
   iWyWatchWidgets:
     type: app-extension
     platform: watchOS
     sources:
-      - WatchWidgets
+      - path: WatchWidgets
     dependencies:
       - package: HealthCore
       - package: DesignSystem
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.iwy.app.watchkitapp.widgets
-        SWIFT_VERSION: "6.0"
-        GENERATE_INFOPLIST_FILE: YES
-        CODE_SIGN_STYLE: Automatic
-        INFOPLIST_KEY_NSExtension: "NSExtensionPointIdentifier: com.apple.widgetkit-extension"
-
-schemes:
-  iWy:
-    build:
-      targets:
-        iWy: all
-    run:
-      config: Debug
-  iWyWatch:
-    build:
-      targets:
-        iWyWatch: all
-    run:
-      config: Debug
+        INFOPLIST_KEY_NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
