@@ -1,0 +1,128 @@
+import Foundation
+import HealthCore
+
+#if canImport(WatchConnectivity)
+import WatchConnectivity
+
+/// WatchConnectivity 会话封装。
+///  - iPhone 端：下发快照（applicationContext）+ 接收快记消息
+///  - Watch 端：发送快记（sendMessageData 优先，不可达时 transferUserInfo）+ 接收快照
+public final class SyncSession: NSObject, WCSessionDelegate {
+    public static let shared = SyncSession()
+
+    // 回调（主线程）
+    public var onSnapshot: ((IWySnapshot) -> Void)?
+    public var onQuickLogs: (([QuickLogMessage]) -> Void)?
+
+    private let snapshotKey = "iwy.snapshot"
+    private let quickLogKey = "iwy.quicklog"
+    private let encoder = JSONEncoder()
+    private let decoder = JSONDecoder()
+
+    private override init() {
+        super.init()
+    }
+
+    /// 激活（App 启动时调用一次）
+    public func activate() {
+        guard WCSession.isSupported() else { return }
+        let session = WCSession.default
+        session.delegate = self
+        session.activate()
+    }
+
+    // MARK: iPhone → Watch：下发快照
+
+    public func sendSnapshot(_ snapshot: IWySnapshot) {
+        guard WCSession.isSupported(),
+              let session = WCSession.default,
+              session.activationState == .activated,
+              let data = try? encoder.encode(snapshot),
+              let dict = try? JSONSerialization.jsonObject(with: data) else { return }
+        try? session.updateApplicationContext([snapshotKey: dict])
+    }
+
+    // MARK: Watch → Phone：发送快记
+
+    public func sendQuickLog(_ message: QuickLogMessage) {
+        guard WCSession.isSupported(), let session = WCSession.default else { return }
+        guard let data = try? encoder.encode([message]) else { return }
+
+        if session.activationState == .activated, session.isReachable {
+            session.sendMessageData(data, replyHandler: nil, errorHandler: nil)
+        } else {
+            // 离线队列：transferUserInfo 保证最终送达
+            session.transferUserInfo([quickLogKey: data])
+        }
+    }
+
+    // MARK: WCSessionDelegate
+
+    public func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
+        if let error {
+            #if DEBUG
+            print("[SyncKit] activation error: \(error.localizedDescription)")
+            #endif
+        }
+    }
+
+    #if os(iOS)
+    public func sessionDidBecomeInactive(_ session: WCSession) {}
+    public func sessionDidDeactivate(_ session: WCSession) {
+        // 多表切换：重新激活以接收新表的消息
+        session.activate()
+    }
+    #endif
+
+    // MARK: 接收
+
+    public func session(_ session: WCSession, didReceiveMessageData messageData: Data) {
+        handleQuickLogData(messageData)
+    }
+
+    public func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
+        guard let dict = applicationContext[snapshotKey] as? [String: Any] else { return }
+        handleSnapshotDict(dict)
+    }
+
+    public func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        if let data = userInfo[quickLogKey] as? Data {
+            handleQuickLogData(data)
+        }
+        if let dict = userInfo[snapshotKey] as? [String: Any] {
+            handleSnapshotDict(dict)
+        }
+    }
+
+    // MARK: 解析
+
+    private func handleQuickLogData(_ data: Data) {
+        guard let messages = try? decoder.decode([QuickLogMessage].self, from: data) else { return }
+        DispatchQueue.main.async { [weak self] in
+            self?.onQuickLogs?(messages)
+        }
+    }
+
+    private func handleSnapshotDict(_ dict: [String: Any]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: dict),
+              let snapshot = try? decoder.decode(IWySnapshot.self, from: data) else { return }
+        DispatchQueue.main.async { [weak self] in
+            self?.onSnapshot?(snapshot)
+            SharedSnapshotStore.save(snapshot)
+        }
+    }
+}
+
+#else
+
+/// 非 Apple 平台占位
+public final class SyncSession {
+    public static let shared = SyncSession()
+    public var onSnapshot: ((IWySnapshot) -> Void)?
+    public var onQuickLogs: (([QuickLogMessage]) -> Void)?
+    public func activate() {}
+    public func sendSnapshot(_ snapshot: IWySnapshot) {}
+    public func sendQuickLog(_ message: QuickLogMessage) {}
+}
+
+#endif
