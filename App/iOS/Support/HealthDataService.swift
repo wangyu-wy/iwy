@@ -7,7 +7,8 @@ struct HealthDataService {
     private let kit = HealthKitService()
     private let calendar = Calendar.current
 
-    /// 拉最近 35 天（30 天基线 + 当天 + 余量）
+    /// 拉最近 35 天（30 天基线 + 当天 + 余量）。
+    /// 任何一次拉取失败都不致命——返回空数据，UI 走 warmup 占位。
     func loadRecentData() async -> (aggregates: [DayAggregates],
                                     heartRateSamples: [HeartRateSample],
                                     latestHeartRate: Double?,
@@ -17,14 +18,22 @@ struct HealthDataService {
             return ([], [], nil, nil)
         }
 
-        async let hrv = kit.fetchHRV(start: start, end: end)
-        async let rhr = kit.fetchRestingHR(start: start, end: end)
-        async let resp = kit.fetchRespiratory(start: start, end: end)
-        async let hr = kit.fetchHeartRate(start: start, end: end)
-        async let sleep = kit.fetchSleepIntervals(start: start, end: end)
-
-        let (hrvSamples, rhrSamples, respSamples, hrSamples, sleepIntervals) =
-            await (hrv, rhr, resp, hr, sleep)
+        let hrvSamples: [HRVSample]
+        let rhrSamples: [RestingHRSample]
+        let respSamples: [RespiratorySample]
+        let hrSamples: [HeartRateSample]
+        let sleepIntervals: [SleepInterval]
+        do {
+            async let hrv = try kit.fetchHRV(start: start, end: end)
+            async let rhr = try kit.fetchRestingHR(start: start, end: end)
+            async let resp = try kit.fetchRespiratory(start: start, end: end)
+            async let hr = try kit.fetchHeartRate(start: start, end: end)
+            async let sleep = try kit.fetchSleepIntervals(start: start, end: end)
+            (hrvSamples, rhrSamples, respSamples, hrSamples, sleepIntervals) =
+                try await (hrv, rhr, resp, hr, sleep)
+        } catch {
+            return ([], [], nil, nil)
+        }
 
         let nights = SleepSummarizer.sessions(from: sleepIntervals, calendar: calendar)
 

@@ -28,7 +28,7 @@ final class AppModel: ObservableObject {
     @Published var isRefreshing = false
 
     private var refreshTask: Task<Void, Never>?
-    private var notificationsTask: Task<Void, Never>?
+    private var healthObserver: (any NSObjectProtocol)?
 
     init() {
         onboardingDone = defaults.bool(forKey: "iwy.onboarding.done")
@@ -42,7 +42,9 @@ final class AppModel: ObservableObject {
 
     deinit {
         refreshTask?.cancel()
-        notificationsTask?.cancel()
+        if let healthObserver {
+            NotificationCenter.default.removeObserver(healthObserver)
+        }
     }
 
     // MARK: - 生命周期
@@ -65,24 +67,22 @@ final class AppModel: ObservableObject {
     }
 
     private func startObserving() {
-        // HealthKit 后台交付 → 前台刷新（block-based observer，避免 NSObject 依赖）
-        notificationsTask = Task { [weak self] in
-            // Task 持有 observer 生命周期；actor 隔离内注册，回调跳回主 actor
-            let stream = NotificationCenter.default.notifications(
-                named: .iwyHealthDidUpdate
-            )
-            for await _ in stream {
-                guard let self else { break }
-                await self.refresh()
-            }
+        // HealthKit 后台交付 → 前台刷新（block-based observer，避免 NSObject 依赖
+        // 与 notifications 异步序列的 Sendable 限制）
+        healthObserver = NotificationCenter.default.addObserver(
+            forName: .iwyHealthDidUpdate,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            Task { await self.refresh() }
         }
-        // 手表快记到达
+        // 手表快记到达：QuickLogMessage 进来，合并后转 HabitLog 存储
         session.onQuickLogs = { [weak self] messages in
             Task { @MainActor in
                 guard let self else { return }
-                let logs = messages.compactMap(\.habitLog)
-                guard !logs.isEmpty else { return }
-                let (merged, _) = OutboxMerger.merge(incoming: logs, into: self.quickLogs)
+                guard !messages.isEmpty else { return }
+                let (merged, _) = OutboxMerger.merge(incoming: messages, into: self.quickLogs)
                 self.quickLogs = merged
                 self.lastSyncDate = Date()
                 self.persistQuickLogs()
@@ -142,7 +142,6 @@ final class AppModel: ObservableObject {
             )
             return (data.aggregates, data.heartRateSamples, baseline, recovery, stress)
         }
-        refreshTask = task
         let result = await task.value
         isRefreshing = false
 
@@ -201,7 +200,7 @@ final class AppModel: ObservableObject {
 
     func logHabit(_ kind: HabitKind, amount: Double = 1) {
         let log = HabitLog(id: UUID(), kind: kind, date: Date(), amount: amount, revision: 1, source: .phone)
-        let (merged, _) = OutboxMerger.merge(incoming: [log], into: quickLogs)
+        let (merged, _) = OutboxMerger.merge(incoming: [QuickLogMessage(habitLog: log)], into: quickLogs)
         quickLogs = merged
         persistQuickLogs()
         rebuildSnapshotFromLogs()
