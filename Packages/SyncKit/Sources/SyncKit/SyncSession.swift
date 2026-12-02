@@ -61,7 +61,7 @@ public final class SyncSession: NSObject, WCSessionDelegate {
 
     // MARK: WCSessionDelegate
 
-    public func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
+    nonisolated public func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
         if let error {
             #if DEBUG
             print("[SyncKit] activation error: \(error.localizedDescription)")
@@ -70,8 +70,8 @@ public final class SyncSession: NSObject, WCSessionDelegate {
     }
 
     #if os(iOS)
-    public func sessionDidBecomeInactive(_ session: WCSession) {}
-    public func sessionDidDeactivate(_ session: WCSession) {
+    nonisolated public func sessionDidBecomeInactive(_ session: WCSession) {}
+    nonisolated public func sessionDidDeactivate(_ session: WCSession) {
         // 多表切换：重新激活以接收新表的消息
         session.activate()
     }
