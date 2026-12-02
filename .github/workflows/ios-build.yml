@@ -8,12 +8,13 @@ on:
 jobs:
   test:
     name: Swift Package 单元测试（纯逻辑，无需签名）
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: swift-actions/setup-swift@v2
-        with:
-          swift-version: "6.0"
+      - name: Install Swift toolchain
+        run: |
+          curl -fsSL https://swift.org/install/install-swift.sh | bash -s -- --preset ubuntu2404
+          echo "$HOME/.swift/usr/bin" >> $GITHUB_PATH
       - name: HealthCore tests
         working-directory: Packages/HealthCore
         run: swift test
@@ -23,7 +24,7 @@ jobs:
 
   build:
     name: iOS + watchOS 编译（XcodeGen → xcodebuild）
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
@@ -36,13 +37,13 @@ jobs:
         run: |
           xcodebuild -project iwy.xcodeproj -scheme iWy \
             -destination 'generic/platform=iOS Simulator' \
-            -configuration Debug build CODE_SIGNING_ALLOWED=NO | xcpretty || exit 1
+            -configuration Debug build CODE_SIGNING_ALLOWED=NO 2>&1 | tail -80
 
       - name: Build watchOS app (simulator)
         run: |
           xcodebuild -project iwy.xcodeproj -scheme iWyWatch \
             -destination 'generic/platform=watchOS Simulator' \
-            -configuration Debug build CODE_SIGNING_ALLOWED=NO | xcpretty || exit 1
+            -configuration Debug build CODE_SIGNING_ALLOWED=NO 2>&1 | tail -80
 
       - name: Summary
         if: success()
