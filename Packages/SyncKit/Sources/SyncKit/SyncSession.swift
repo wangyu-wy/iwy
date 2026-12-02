@@ -115,7 +115,8 @@ public final class SyncSession: NSObject, WCSessionDelegate {
 
 #else
 
-/// 非 Apple 平台占位
+/// 非 Apple 平台占位（仅 macOS/Linux 编译路径；真实实现见上方 canImport(WatchConnectivity) 分支）
+@MainActor
 public final class SyncSession {
     public static let shared = SyncSession()
     public var onSnapshot: ((IWySnapshot) -> Void)?
