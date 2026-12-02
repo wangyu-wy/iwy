@@ -4,9 +4,11 @@ import HealthCore
 #if canImport(WatchConnectivity)
 import WatchConnectivity
 
-/// WatchConnectivity 会话封装。
+/// WatchConnectivity 会话封装（iOS/watchOS）。
 ///  - iPhone 端：下发快照（applicationContext）+ 接收快记消息
 ///  - Watch 端：发送快记（sendMessageData 优先，不可达时 transferUserInfo）+ 接收快照
+/// Swift 6 并发：单例固定在主线程使用（WCSession 回调经 DispatchQueue.main 分发）。
+@MainActor
 public final class SyncSession: NSObject, WCSessionDelegate {
     public static let shared = SyncSession()
 
@@ -34,9 +36,9 @@ public final class SyncSession: NSObject, WCSessionDelegate {
     // MARK: iPhone → Watch：下发快照
 
     public func sendSnapshot(_ snapshot: IWySnapshot) {
-        guard WCSession.isSupported(),
-              let session = WCSession.default,
-              session.activationState == .activated,
+        guard WCSession.isSupported() else { return }
+        let session = WCSession.default
+        guard session.activationState == .activated,
               let data = try? encoder.encode(snapshot),
               let dict = try? JSONSerialization.jsonObject(with: data) else { return }
         try? session.updateApplicationContext([snapshotKey: dict])
@@ -45,7 +47,8 @@ public final class SyncSession: NSObject, WCSessionDelegate {
     // MARK: Watch → Phone：发送快记
 
     public func sendQuickLog(_ message: QuickLogMessage) {
-        guard WCSession.isSupported(), let session = WCSession.default else { return }
+        guard WCSession.isSupported() else { return }
+        let session = WCSession.default
         guard let data = try? encoder.encode([message]) else { return }
 
         if session.activationState == .activated, session.isReachable {
