@@ -7,7 +7,10 @@ let package = Package(
     products: [
         .library(name: "DesignSystem", targets: ["DesignSystem"])
     ],
+    dependencies: [
+        .package(path: "../HealthCore")
+    ],
     targets: [
-        .target(name: "DesignSystem")
+        .target(name: "DesignSystem", dependencies: ["HealthCore"])
     ]
 )
