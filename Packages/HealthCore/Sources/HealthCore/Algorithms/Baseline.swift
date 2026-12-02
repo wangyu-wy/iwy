@@ -105,24 +105,15 @@ public enum BaselineCalculator {
 
     /// 把任意样本流按"自然日（本地时区）"聚合为日均值序列
     public static func dailyMeans(of samples: [HRVSample], calendar: Calendar = .current) -> [Double] {
-        groupByDay(samples.map { ($0.date, $0.value) }, calendar: calendar)
-            .values
-            .sorted { $0.0 < $1.0 }
-            .map { $0.1 }
+        groupByDay(samples.map { ($0.date, $0.value) }, calendar: calendar).map { $0.1 }
     }
 
     public static func dailyMeans(of samples: [RestingHRSample], calendar: Calendar = .current) -> [Double] {
-        groupByDay(samples.map { ($0.date, $0.value) }, calendar: calendar)
-            .values
-            .sorted { $0.0 < $1.0 }
-            .map { $0.1 }
+        groupByDay(samples.map { ($0.date, $0.value) }, calendar: calendar).map { $0.1 }
     }
 
     public static func dailyMeans(of samples: [RespiratorySample], calendar: Calendar = .current) -> [Double] {
-        groupByDay(samples.map { ($0.date, $0.value) }, calendar: calendar)
-            .values
-            .sorted { $0.0 < $1.0 }
-            .map { $0.1 }
+        groupByDay(samples.map { ($0.date, $0.value) }, calendar: calendar).map { $0.1 }
     }
 
     /// 返回 [(代表日时间戳, 日均值)]，按天排序
