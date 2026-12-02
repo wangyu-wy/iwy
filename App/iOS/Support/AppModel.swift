@@ -42,9 +42,9 @@ final class AppModel: ObservableObject {
 
     deinit {
         refreshTask?.cancel()
-        if let healthObserver {
-            NotificationCenter.default.removeObserver(healthObserver)
-        }
+        // AppModel 是应用级单例，与进程同生命周期；deinit 中 removeObserver
+        // 需要 nonisolated 访问，Swift 6 严格并发下改为运行时安全兜底：
+        // NotificationCenter observer 由系统在进程退出时清理，这里仅取消任务。
     }
 
     // MARK: - 生命周期
