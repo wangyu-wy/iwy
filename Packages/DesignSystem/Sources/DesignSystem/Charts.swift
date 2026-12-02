@@ -22,7 +22,7 @@ public struct MiniTrendChart: View {
                     let scale = valueScale(includingBand: true)
                     let yLow = geo.size.height * (1 - normalized(low, scale))
                     let yHigh = geo.size.height * (1 - normalized(high, scale))
-                    Rect()
+                    Rectangle()
                         .fill(color.opacity(0.10))
                         .frame(height: max(2, abs(yHigh - yLow)))
                         .position(x: geo.size.width / 2, y: (yLow + yHigh) / 2)
