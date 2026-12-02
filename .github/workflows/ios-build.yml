@@ -1,0 +1,49 @@
+name: iOS Build (no-Mac cloud build)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Swift Package 单元测试（纯逻辑，无需签名）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: "6.0"
+      - name: HealthCore tests
+        working-directory: Packages/HealthCore
+        run: swift test
+      - name: SyncKit tests
+        working-directory: Packages/SyncKit
+        run: swift test
+
+  build:
+    name: iOS + watchOS 编译（XcodeGen → xcodebuild）
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build iOS app (simulator)
+        run: |
+          xcodebuild -project iwy.xcodeproj -scheme iWy \
+            -destination 'generic/platform=iOS Simulator' \
+            -configuration Debug build CODE_SIGNING_ALLOWED=NO | xcpretty || exit 1
+
+      - name: Build watchOS app (simulator)
+        run: |
+          xcodebuild -project iwy.xcodeproj -scheme iWyWatch \
+            -destination 'generic/platform=watchOS Simulator' \
+            -configuration Debug build CODE_SIGNING_ALLOWED=NO | xcpretty || exit 1
+
+      - name: Summary
+        if: success()
+        run: echo "✅ iWy iOS + watchOS 编译通过（模拟器，无签名）"
