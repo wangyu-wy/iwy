@@ -127,7 +127,7 @@ public enum SleepSummarizer {
         if !current.isEmpty { groups.append(current) }
 
         return groups.compactMap { group -> SleepNightSummary? in
-            guard let first = group.first, let last = group.last else { return nil }
+            guard let last = group.last else { return nil }
             let asleepStages: [SleepStage] = [.rem, .core, .deep]
             let asleep = group.filter { asleepStages.contains($0.stage) }
             let asleepHours = asleep.reduce(0.0) { $0 + $1.durationHours }

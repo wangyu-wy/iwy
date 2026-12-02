@@ -123,7 +123,9 @@ public enum BaselineCalculator {
             let day = calendar.startOfDay(for: date)
             buckets[day, default: []].append(value)
         }
-        return buckets.map { ($0.key, $1.reduce(0, +) / Double($1.count)) }
-            .sorted { $0.0 < $1.0 }
+        return buckets.map { (day, values) -> (Date, Double) in
+            (day, values.reduce(0, +) / Double(values.count))
+        }
+        .sorted { $0.0 < $1.0 }
     }
 }
