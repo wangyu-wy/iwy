@@ -1,4 +1,5 @@
 import SwiftUI
+import HealthCore
 
 /// 单例 App 入口。首次启动进 Onboarding，之后直接进主 Tab。
 @main
@@ -8,15 +9,16 @@ struct IWyApp: App {
 
     var body: some Scene {
         WindowGroup {
-            if appModel.onboardingDone {
-                RootTabView()
-                    .environmentObject(appModel)
-            } else {
-                OnboardingView {
-                    appModel.completeOnboarding()
+            Group {
+                if appModel.onboardingDone {
+                    RootTabView()
+                } else {
+                    OnboardingView {
+                        appModel.completeOnboarding()
+                    }
                 }
-                .environmentObject(appModel)
             }
+            .environmentObject(appModel)
             // 快记小组件跳转：iwy://quicklog/water
             .onOpenURL { url in
                 handleDeepLink(url)

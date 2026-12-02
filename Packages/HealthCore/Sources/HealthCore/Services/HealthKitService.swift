@@ -7,6 +7,8 @@ import HealthKit
 public actor HealthKitService {
     public static let shared = HealthKitService()
 
+    public init() {}
+
     private let store = HKHealthStore()
     private var observerActive = false
 
@@ -206,6 +208,9 @@ public extension Notification.Name {
 /// 非 Apple 平台的占位（保证 SwiftPM 跨平台可编译）
 public actor HealthKitService {
     public static let shared = HealthKitService()
+
+    public init() {}
+
     public func requestAuthorization() async throws {
         throw HealthKitError.unavailable
     }

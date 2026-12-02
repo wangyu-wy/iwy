@@ -1,4 +1,5 @@
 import SwiftUI
+import DesignSystem
 
 /// 引导流程：3 页 —— 欢迎 / 数据授权说明 / 工作方式科普（基线=和过去的自己比）。
 /// 完成后写入 UserDefaults 标记，App 启动时据此跳过。

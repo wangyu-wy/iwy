@@ -21,7 +21,8 @@ public final class SyncSession: NSObject, WCSessionDelegate {
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
-    private override init() {
+    /// public：AppModel / WatchModel 各自持有独立实例（同一进程多实例是设计意图）
+    public override init() {
         super.init()
     }
 

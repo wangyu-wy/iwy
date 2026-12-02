@@ -22,6 +22,12 @@ public struct RecoveryScore: Codable, Equatable, Sendable {
             self.weight = weight
         }
     }
+
+    public init(score: Int, band: RecoveryBand, factors: [Factor]) {
+        self.score = score
+        self.band = band
+        self.factors = factors
+    }
 }
 
 public enum RecoveryCalculator {

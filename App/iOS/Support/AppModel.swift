@@ -28,6 +28,7 @@ final class AppModel: ObservableObject {
     @Published var isRefreshing = false
 
     private var refreshTask: Task<Void, Never>?
+    private var notificationsTask: Task<Void, Never>?
 
     init() {
         onboardingDone = defaults.bool(forKey: "iwy.onboarding.done")
@@ -41,6 +42,7 @@ final class AppModel: ObservableObject {
 
     deinit {
         refreshTask?.cancel()
+        notificationsTask?.cancel()
     }
 
     // MARK: - 生命周期
@@ -63,11 +65,17 @@ final class AppModel: ObservableObject {
     }
 
     private func startObserving() {
-        // HealthKit 后台交付 → 前台刷新
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(healthDidUpdate),
-            name: .iwyHealthDidUpdate, object: nil
-        )
+        // HealthKit 后台交付 → 前台刷新（block-based observer，避免 NSObject 依赖）
+        notificationsTask = Task { [weak self] in
+            // Task 持有 observer 生命周期；actor 隔离内注册，回调跳回主 actor
+            let stream = NotificationCenter.default.notifications(
+                named: .iwyHealthDidUpdate
+            )
+            for await _ in stream {
+                guard let self else { break }
+                await self.refresh()
+            }
+        }
         // 手表快记到达
         session.onQuickLogs = { [weak self] messages in
             Task { @MainActor in
@@ -82,10 +90,6 @@ final class AppModel: ObservableObject {
             }
         }
         session.activate()
-    }
-
-    @objc private func healthDidUpdate() {
-        Task { await refresh() }
     }
 
     // MARK: - 授权与刷新
