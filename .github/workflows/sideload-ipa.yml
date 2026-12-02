@@ -43,7 +43,7 @@ jobs:
             CODE_SIGN_ENTITLEMENTS="" \
             CODE_SIGNING_REQUIRED=NO \
             AD_HOC_CODE_SIGNING_ALLOWED=YES \
-            build 2>&1 | tail -60
+            build 2>&1 | grep -E "error:|warning: .*(deprecated|unused)|BUILD (SUCCEEDED|FAILED)|The following build commands failed" | head -50
 
       - name: Strip entitlements + bundle widget (unsigned ipa)
         run: |
