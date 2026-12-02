@@ -76,19 +76,20 @@ public final class SyncSession: NSObject, WCSessionDelegate {
         session.activate()
     }
     #endif
-
     // MARK: 接收
+    // WCSessionDelegate 的回调方法在任意线程被调用，因此标记 nonisolated：
+    // 它们只做解析，再经 DispatchQueue.main 跳回主线程回调（见下方 handle* 方法）。
 
-    public func session(_ session: WCSession, didReceiveMessageData messageData: Data) {
+    nonisolated public func session(_ session: WCSession, didReceiveMessageData messageData: Data) {
         handleQuickLogData(messageData)
     }
 
-    public func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
+    nonisolated public func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
         guard let dict = applicationContext[snapshotKey] as? [String: Any] else { return }
         handleSnapshotDict(dict)
     }
 
-    public func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+    nonisolated public func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
         if let data = userInfo[quickLogKey] as? Data {
             handleQuickLogData(data)
         }
@@ -98,15 +99,16 @@ public final class SyncSession: NSObject, WCSessionDelegate {
     }
 
     // MARK: 解析
+    // nonisolated 解析 + 主线程派发：onQuickLogs/onSnapshot 保证在主线程触发。
 
-    private func handleQuickLogData(_ data: Data) {
+    nonisolated private func handleQuickLogData(_ data: Data) {
         guard let messages = try? decoder.decode([QuickLogMessage].self, from: data) else { return }
         DispatchQueue.main.async { [weak self] in
             self?.onQuickLogs?(messages)
         }
     }
 
-    private func handleSnapshotDict(_ dict: [String: Any]) {
+    nonisolated private func handleSnapshotDict(_ dict: [String: Any]) {
         guard let data = try? JSONSerialization.data(withJSONObject: dict),
               let snapshot = try? decoder.decode(IWySnapshot.self, from: data) else { return }
         DispatchQueue.main.async { [weak self] in
