@@ -158,7 +158,7 @@ public actor HealthKitService {
             throw HealthKitError.invalidType
         }
         let end = date.addingTimeInterval(minutes * 60)
-        let sample = HKCategorySample(type: type, value: HKCategoryValue.notApplicable, start: date, end: end)
+        let sample = HKCategorySample(type: type, value: HKCategoryValue.notApplicable.rawValue, start: date, end: end)
         try await store.save(sample)
     }
 
