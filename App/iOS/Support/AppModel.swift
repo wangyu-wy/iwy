@@ -13,6 +13,13 @@ final class AppModel: ObservableObject {
     private let health = HealthDataService()
     private let session = SyncSession()
 
+    /// 截图 / 演示模式：`--iwy-demo` 启动参数开启。
+    /// 开启后不读 HealthKit、不写真实数据，只渲染固定样例。
+    /// `--iwy-onboarding` 额外让 App 停在引导页（用于截引导流程）。
+    private let launchArgs = ProcessInfo.processInfo.arguments
+    var isDemo: Bool { launchArgs.contains("--iwy-demo") || launchArgs.contains("--iwy-onboarding") }
+    private var startsInOnboarding: Bool { launchArgs.contains("--iwy-onboarding") }
+
     // MARK: - Published 状态
 
     @Published var onboardingDone: Bool
@@ -38,6 +45,31 @@ final class AppModel: ObservableObject {
            let logs = try? JSONDecoder().decode([HabitLog].self, from: data) {
             quickLogs = logs
         }
+        if isDemo {
+            loadDemoState()
+        }
+    }
+
+    /// 用固定样例填满所有 Published 状态（截图 / 演示用）
+    private func loadDemoState() {
+        onboardingDone = !startsInOnboarding
+        healthAuthorized = true
+        let cal = Calendar.current
+        let now = Date()
+
+        baseline = DemoData.baseline
+        recovery = DemoData.recovery
+        dayAggregates = DemoData.days(calendar: cal, now: now)
+        stressTimeline = DemoData.stressTimeline(calendar: cal, now: now)
+        insights = DemoData.insights
+        quickLogs = DemoData.logs(calendar: cal, now: now)
+        lastSyncDate = now.addingTimeInterval(-8 * 60)
+        snapshot = DemoData.snapshot(
+            recovery: DemoData.recovery,
+            stress: .calm,
+            water: HabitsEngine.progress(for: .water, logs: quickLogs, calendar: cal),
+            now: now
+        )
     }
 
     deinit {
@@ -52,6 +84,10 @@ final class AppModel: ObservableObject {
     func completeOnboarding() {
         defaults.set(true, forKey: "iwy.onboarding.done")
         onboardingDone = true
+        if isDemo {
+            if snapshot == nil { loadDemoState() }
+            return
+        }
         Task { await requestHealthAndRefresh() }
         startObserving()
     }
@@ -59,6 +95,7 @@ final class AppModel: ObservableObject {
     /// 启动时（已完成引导）调用
     func startIfNeeded() {
         guard onboardingDone else { return }
+        guard !isDemo else { return }   // 演示模式不吃真实数据
         Task {
             healthAuthorized = await health.checkAuthorization()
             if healthAuthorized { await refresh() }
@@ -106,6 +143,7 @@ final class AppModel: ObservableObject {
 
     /// 拉取近期健康数据 → 计算基线/恢复/压力 → 生成快照并下发手表。
     func refresh() async {
+        guard !isDemo else { return }   // 演示模式：数据固定，下拉刷新不改状态
         refreshTask?.cancel()
         isRefreshing = true
         let task = Task { [weak self] () -> ([DayAggregates],
@@ -205,6 +243,7 @@ final class AppModel: ObservableObject {
         persistQuickLogs()
         rebuildSnapshotFromLogs()
 
+        guard !isDemo else { return }   // 演示模式不写真实健康数据
         switch kind {
         case .water:
             Task { try? await health.saveWater(milliliters: amount * 250) }

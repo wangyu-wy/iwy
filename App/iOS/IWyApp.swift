@@ -60,12 +60,16 @@ struct RootTabView: View {
         TabView {
             TodayView()
                 .tabItem { Label("今日", systemImage: "heart.circle.fill") }
+                .accessibilityIdentifier("tab.today")
             TrendsView()
                 .tabItem { Label("趋势", systemImage: "chart.xychart.line") }
+                .accessibilityIdentifier("tab.trends")
             WatchView()
                 .tabItem { Label("手表", systemImage: "applewatch") }
+                .accessibilityIdentifier("tab.watch")
             ProfileView()
                 .tabItem { Label("我的", systemImage: "person.crop.circle") }
+                .accessibilityIdentifier("tab.profile")
         }
         .onAppear { model.startIfNeeded() }
     }

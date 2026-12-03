@@ -129,3 +129,60 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.iwy.app.watchkitapp.widgets
         CODE_SIGN_ENTITLEMENTS: WatchWidgets/iWyWatchWidgets.entitlements
         GENERATE_INFOPLIST_FILE: NO
+
+  # 仅用于 CI 截图：跑真机模拟器，把每一屏抓成 xcresult 附件。
+  # 不打包进 ipa（application target 没有依赖它）。
+  iWyUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: iWy
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.iwy.uitests
+        TEST_TARGET_NAME: iWy
+        GENERATE_INFOPLIST_FILE: YES
+        # XCTest 的 XCUIApplication 在 Xcode 16 SDK 里是 @MainActor，
+        # Swift 6 严格并发下测试方法非隔离会和它冲突。测试包不随 App 发布，
+        # 固定用 Swift 5 语言模式最稳。
+        SWIFT_VERSION: "5.0"
+
+schemes:
+  # 显式声明 iWy scheme，把 UI 测试挂上去（否则 xcodebuild test 找不到用例）。
+  iWy:
+    build:
+      targets:
+        iWy: all
+        iWyWidgets: all
+        iWyUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: false
+      targets:
+        - name: iWyUITests
+          parallelizable: false
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release
+
+  # watchOS 的 scheme 照旧（ios-build.yml 用它编译手表 App）
+  iWyWatch:
+    build:
+      targets:
+        iWyWatch: all
+        iWyWatchWidgets: all
+    run:
+      config: Debug
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release

@@ -1,0 +1,238 @@
+name: UI Screenshots (simulator)
+
+# 在 macOS 模拟器里跑 XCUITest，把每一屏截成真机渲染的 PNG，
+# 导出后作为 artifact 上传（保留 30 天）。
+#
+# 触发：
+#  - 手动 workflow_dispatch
+#  - push 到 main 且改动了 App/ 、UITests/ 、Packages/ 、project.yml
+#
+# 为什么用 XCUITest 而不是 `xcrun simctl io screenshot`：
+#  simctl 只能截"当前屏幕"，切 Tab / 翻引导页需要人点；XCUITest 可以驱动 + 断言，
+#  顺便当冒烟测试用（截图前先断言关键文案存在，界面崩了就直接失败而不是产出空图）。
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "App/**"
+      - "UITests/**"
+      - "Packages/**"
+      - "Widgets/**"
+      - "project.yml"
+      - ".github/workflows/ui-screenshots.yml"
+
+concurrency:
+  group: ui-screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screenshots:
+    name: 模拟器自动截图
+    runs-on: macos-15
+    timeout-minutes: 40
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          echo "--- Xcode ---"
+          xcodebuild -version
+          echo "--- schemes ---"
+          xcodebuild -list -project iwy.xcodeproj
+
+      - name: Pick an iPhone simulator
+        id: sim
+        run: |
+          set -euo pipefail
+          python3 - > /tmp/sim.txt <<'PY'
+          import json
+          import subprocess
+          import sys
+
+          raw = subprocess.check_output(
+              ["xcrun", "simctl", "list", "devices", "available", "-j"])
+          data = json.loads(raw)
+
+          def runtime_version(name):
+              # 形如 com.apple.CoreSimulator.SimRuntime.iOS-18-2
+              tail = name.rsplit("SimRuntime.", 1)[-1]      # iOS-18-2
+              if not tail.startswith("iOS-"):
+                  return None
+              parts = [p for p in tail[4:].split("-") if p.isdigit()]
+              return tuple(int(p) for p in parts) if parts else (0,)
+
+          best = None
+          for runtime, devices in data.get("devices", {}).items():
+              ver = runtime_version(runtime)
+              if ver is None:
+                  continue
+              for d in devices:
+                  if not d.get("isAvailable"):
+                      continue
+                  name = d.get("name", "")
+                  if not name.startswith("iPhone"):
+                      continue
+                  # 新版 iOS 优先；同版本里 Pro 机型优先（截图更接近主流机型）
+                  score = ver + ((1,) if "Pro" in name else (0,))
+                  if best is None or score > best[0]:
+                      best = (score, name, d["udid"])
+
+          if best is None:
+              print("no available iPhone simulator found", file=sys.stderr)
+              raise SystemExit(1)
+          print(best[2])
+          print(f"picked: {best[1]} ({best[2]})", file=sys.stderr)
+          PY
+
+          UDID="$(head -n1 /tmp/sim.txt)"
+          test -n "$UDID" || { echo "simulator udid is empty"; exit 1; }
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          echo "Picked simulator: $UDID"
+
+      - name: Run UI tests and capture screenshots
+        id: test
+        run: |
+          # GitHub Actions 的 bash 默认带 -e，这里必须先关掉才能自己取退出码
+          set +e
+          set -uo pipefail
+          mkdir -p build
+          rm -rf build/shots.xcresult build/test.log
+
+          # 模拟器目标由 Xcode 用 ad-hoc 签名（"-"），不需要开发者账号，
+          # 因此这里不传任何关闭签名的参数 —— UI 测试宿主必须能真正跑起来。
+          xcodebuild test \
+            -project iwy.xcodeproj \
+            -scheme iWy \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            -configuration Debug \
+            -derivedDataPath build/ddc \
+            -resultBundlePath build/shots.xcresult \
+            -only-testing:iWyUITests \
+            > build/test.log 2>&1
+          STATUS=$?
+
+          # 只回显有用行，避免日志刷屏（不直接 pipe，防止 SIGPIPE 让 xcodebuild 提前死掉）
+          grep -E "Test Case|Test Suite|error:|Testing failed|BUILD FAILED|TEST (SUCCEEDED|FAILED)|Compiling|Link " build/test.log \
+            | tail -n 120 || true
+
+          echo "xcodebuild exit code: $STATUS"
+          if [ "$STATUS" -ne 0 ]; then
+            echo "::error::UI 测试失败（exit $STATUS），完整日志见本步骤输出或 xcresult-debug artifact"
+            tail -n 80 build/test.log || true
+            exit "$STATUS"
+          fi
+
+      - name: Export screenshot attachments
+        if: success()
+        run: |
+          set -uo pipefail
+          rm -rf shots screenshots
+          mkdir -p shots screenshots
+
+          # Xcode 16 起 export attachments 是首选；个别版本需要 --legacy
+          if ! xcrun xcresulttool export attachments \
+                 --path build/shots.xcresult --output-path shots; then
+            echo "retrying with --legacy"
+            xcrun xcresulttool export attachments --legacy \
+              --path build/shots.xcresult --output-path shots || true
+          fi
+
+          echo "--- exported files ---"
+          ls -la shots || true
+
+          python3 - <<'PY'
+          import glob
+          import json
+          import os
+          import shutil
+          import sys
+
+          root, out = "shots", "screenshots"
+          os.makedirs(out, exist_ok=True)
+
+          entries = []
+          manifest_path = os.path.join(root, "manifest.json")
+          if os.path.exists(manifest_path):
+              try:
+                  with open(manifest_path, encoding="utf-8") as f:
+                      manifest = json.load(f)
+                  blocks = manifest if isinstance(manifest, list) else manifest.get("attachments", [])
+                  for block in blocks:
+                      if isinstance(block, dict) and isinstance(block.get("attachments"), list):
+                          entries.extend(block["attachments"])
+                      elif isinstance(block, dict):
+                          entries.append(block)
+              except Exception as exc:                       # noqa: BLE001
+                  print("manifest parse failed:", exc)
+
+          saved = []
+          for e in entries:
+              src = e.get("exportedFileName") or e.get("filename")
+              if not src:
+                  continue
+              src_path = os.path.join(root, src)
+              if not os.path.exists(src_path):
+                  continue
+              name = (e.get("suggestedHumanReadableName") or e.get("name")
+                      or os.path.splitext(src)[0])
+              name = "".join(c if (c.isalnum() or c in "-_.") else "-" for c in name)
+              if not name.lower().endswith(".png"):
+                  name += ".png"
+              shutil.copyfile(src_path, os.path.join(out, name))
+              saved.append(name)
+
+          # 兜底：manifest 缺失/结构变了，直接收所有 png
+          if not saved:
+              for p in sorted(glob.glob(os.path.join(root, "**", "*.png"), recursive=True)):
+                  name = os.path.basename(p)
+                  shutil.copyfile(p, os.path.join(out, name))
+                  saved.append(name)
+
+          for name in sorted(saved):
+              print("saved", name)
+          print(f"total screenshots: {len(saved)}")
+          if not saved:
+              sys.exit("no screenshots produced")
+          PY
+
+      - name: Write job summary
+        if: always()
+        run: |
+          {
+            echo "## iWy 模拟器截图"
+            echo
+            if [ -d screenshots ] && [ -n "$(ls -A screenshots 2>/dev/null)" ]; then
+              for f in screenshots/*.png; do
+                echo "- \`$(basename "$f")\`"
+              done
+              echo
+              echo "PNG 在本次运行的 **ui-screenshots** artifact 中。"
+            else
+              echo "未产出截图，请检查 UI 测试日志。"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload screenshots
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-screenshots
+          path: screenshots
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload logs and xcresult (debug)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcresult-debug
+          path: |
+            build/test.log
+            build/shots.xcresult
+          if-no-files-found: ignore
+          retention-days: 7
