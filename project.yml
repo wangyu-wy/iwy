@@ -76,7 +76,14 @@ targets:
     type: app-extension
     platform: iOS
     sources:
+      # Info.plist on disk provides ONLY the NSExtension dict; it is merged
+      # into the generated plist (GENERATE_INFOPLIST_FILE). Exclude it from
+      # sources so Xcode does not copy it as a resource.
       - path: Widgets
+        excludes:
+          - "Info.plist"
+    info:
+      path: Widgets/Info.plist
     dependencies:
       - package: HealthCore
       - package: DesignSystem
@@ -84,14 +91,16 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.iwy.app.widgets
         CODE_SIGN_ENTITLEMENTS: Widgets/iWyWidgets.entitlements
-        INFOPLIST_KEY_NSExtension:
-          NSExtensionPointIdentifier: com.apple.widgetkit-extension
 
   iWyWatchWidgets:
     type: app-extension
     platform: watchOS
     sources:
       - path: WatchWidgets
+        excludes:
+          - "Info.plist"
+    info:
+      path: WatchWidgets/Info.plist
     dependencies:
       - package: HealthCore
       - package: DesignSystem
@@ -99,5 +108,3 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.iwy.app.watchkitapp.widgets
         CODE_SIGN_ENTITLEMENTS: WatchWidgets/iWyWatchWidgets.entitlements
-        INFOPLIST_KEY_NSExtension:
-          NSExtensionPointIdentifier: com.apple.widgetkit-extension
