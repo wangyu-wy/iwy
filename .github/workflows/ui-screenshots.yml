@@ -103,8 +103,8 @@ jobs:
           mkdir -p build
           rm -rf build/shots.xcresult build/test.log
 
-          # 模拟器目标由 Xcode 用 ad-hoc 签名（"-"），不需要开发者账号，
-          # 因此这里不传任何关闭签名的参数 —— UI 测试宿主必须能真正跑起来。
+          # 模拟器目标不需要开发者账号：Xcode 会自动用 ad-hoc 签名（"-"）。
+          # 不要传 CODE_SIGNING_ALLOWED=NO —— 关掉签名后 XCTest runner 可能注入失败。
           xcodebuild test \
             -project iwy.xcodeproj \
             -scheme iWy \
@@ -113,6 +113,7 @@ jobs:
             -derivedDataPath build/ddc \
             -resultBundlePath build/shots.xcresult \
             -only-testing:iWyUITests \
+            -skipPackagePluginValidation \
             > build/test.log 2>&1
           STATUS=$?
 
